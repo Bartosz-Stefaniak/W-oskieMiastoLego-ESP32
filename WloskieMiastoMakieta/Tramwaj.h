@@ -2,6 +2,10 @@
 #define TRAMWAJ_H
 // PrzyciskTramwaj.h
 #include "Konfiguracja.h"
+#include <Arduino.h>
+#include <HardwareSerial.h>
+#include <DFRobotDFPlayerMini.h>
+#include <esp_random.h>
 enum TramState { STOPPED, ACCEL, CONSTANT, DECEL, WAIT };
 TramState currentTramState = STOPPED;
 
@@ -11,6 +15,11 @@ bool directionForward = true;
 int coursesDone = 0;
 bool isStop = false;
 int driveTime;
+bool bellPlayed=false;
+
+HardwareSerial mySerial(2); //inicjalizacja DFPlayera
+DFRobotDFPlayerMini myDFPlayer; 
+
 void initTramwaj() {
   pinMode(MOTOR_IN3, OUTPUT);
   pinMode(MOTOR_IN4, OUTPUT);
@@ -19,6 +28,19 @@ void initTramwaj() {
   digitalWrite(MOTOR_IN3, LOW);
   digitalWrite(MOTOR_IN4, LOW);
   ledcWrite(MOTOR_ENB, 0);
+
+  // === SEKCJA AUDIO: Inicjalizacja DFPlayera ===
+  mySerial.begin(9600, SERIAL_8N1, DF_RX, DF_TX);
+
+  // Uruchamiamy w trybie (isACK = false, doReset = false), ponieważ odłączyłeś 
+  // przewód TX z DFPlayera do RX ESP32. ESP32 nie czeka na potwierdzenie, tylko śle komendy.
+  if (!myDFPlayer.begin(mySerial, false, false)) {
+    Serial.println("DFPlayer Audio: Wysyłanie w ciemno aktywowane.");
+  }
+  
+  myDFPlayer.volume(20); // Ustawienie głośności (od 0 do 30)
+  randomSeed(esp_random()); // Ziarno dla losowości z niepodłączonego pinu analogowego
+  // =============================================
 }
 
 void stopPhysicalMotor() {
@@ -42,6 +64,7 @@ void updateTramwaj(bool active) {
     case STOPPED:
       if ((active && !isStop)|| (isStop && coursesDone%2 != 0)) {
         Serial.println("TRAMWAJ: START");
+
         currentTramState = ACCEL;
         tramTimer = now;
         // Ustawienie kierunku
@@ -72,10 +95,10 @@ void updateTramwaj(bool active) {
     case CONSTANT: // 4 sekundy jazdy
     if(directionForward)
     {
-      driveTime=9360;
+      driveTime=8760;
     }
     else{
-      driveTime=9090;
+      driveTime=8090;
     }
       if (now - tramTimer <= driveTime) {
       if(directionForward){
@@ -93,7 +116,7 @@ void updateTramwaj(bool active) {
 
     case DECEL: // 4 sekundy hamowania
       if (now - tramTimer <= 11000) {
-        currentSpeed = map(now - tramTimer, 0, 4000, 65, 20);
+        currentSpeed = map(now - tramTimer, 0, 11000, 65, 20);
         ledcWrite(MOTOR_ENB, currentSpeed);
       } else {
         stopPhysicalMotor();
@@ -107,7 +130,15 @@ void updateTramwaj(bool active) {
       break;
 
     case WAIT: // Chwila postoju na przystanku (np. 1 sekunda) przed możliwością kolejnego startu
-      if (now - tramTimer > 6000) {
+      if(now - tramTimer > 28500 && !bellPlayed && !isStop)
+        {
+          //Sekcja Audio
+        int drawnBell = random(1,5); //losuje jaki dzwonek ma być puszczany (dodanie losowości makiecie)
+        myDFPlayer.playMp3Folder(drawnBell); //puszcza wylosowany rodzaj dzwonka
+        bellPlayed=true;
+        }
+        if (now - tramTimer > 30000) {
+          bellPlayed=false;
         if (isStop && (coursesDone % 2 == 0)) {
           currentTramState = STOPPED;
           coursesDone = 0;     // Reset licznika
