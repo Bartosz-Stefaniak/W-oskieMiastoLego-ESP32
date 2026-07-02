@@ -64,6 +64,8 @@ void updateTramwaj(bool active) {
     case STOPPED:
       if ((active && !isStop)|| (isStop && coursesDone%2 != 0)) {
         Serial.println("TRAMWAJ: START");
+        if(coursesDone==0)
+        myDFPlayer.playMp3Folder(3);
 
         currentTramState = ACCEL;
         tramTimer = now;
@@ -95,10 +97,10 @@ void updateTramwaj(bool active) {
     case CONSTANT: // 4 sekundy jazdy
     if(directionForward)
     {
-      driveTime=8760;
+      driveTime=8700;
     }
     else{
-      driveTime=8090;
+      driveTime=7800;
     }
       if (now - tramTimer <= driveTime) {
       if(directionForward){
@@ -130,14 +132,14 @@ void updateTramwaj(bool active) {
       break;
 
     case WAIT: // Chwila postoju na przystanku (np. 1 sekunda) przed możliwością kolejnego startu
-      if(now - tramTimer > 28500 && !bellPlayed && !isStop)
+      if(now - tramTimer > 33500 && !bellPlayed && !isStop)
         {
           //Sekcja Audio
         int drawnBell = random(1,5); //losuje jaki dzwonek ma być puszczany (dodanie losowości makiecie)
         myDFPlayer.playMp3Folder(drawnBell); //puszcza wylosowany rodzaj dzwonka
         bellPlayed=true;
         }
-        if (now - tramTimer > 30000) {
+        if (now - tramTimer > 35000) {
           bellPlayed=false;
         if (isStop && (coursesDone % 2 == 0)) {
           currentTramState = STOPPED;

@@ -3,20 +3,15 @@
 #include "Konfiguracja.h"
 #include "Fotorezystor.h"
 #include "SekcjaPWM.h"
+
 // --- INTERWAŁY ---
-const unsigned long TURN_ON_INTERVAL  = 2000;  // 1 minuta między włączaniem
-const unsigned long TURN_OFF_INTERVAL = 5000;  // 30 sekund między wyłączaniem
+const unsigned long TURN_ON_INTERVAL  = 23000;  // 25 sekund
+const unsigned long TURN_OFF_INTERVAL = 35000;  // 35 sekund
 
 // --- STAN ---
-unsigned long lastOnTime = 0;
-unsigned long lastOffTime = 0;
-int activeSections = 0; // ile sekcji aktualnie włączonych (0-6)
-bool firstRunDark  = true;
-bool firstRunLight = true;
-
-// --- KOLEJNOŚĆ WŁĄCZANIA I WYŁĄCZANIA ---
-// Włączanie: 1, STREETLIGHTS, AMBIENT, 2, TARASY(PWM), 3
-// Wyłączanie: 3, 2, TARASY(PWM), 1, AMBIENT, STREETLIGHTS
+unsigned long lastTransitionTime = 0;
+int currentStep = 0;       // Sztywny krok sekwencji (0 do 6)
+bool previousDarkState = false; // Zapamiętuje poprzedni stan, żeby wykryć moment zmiany
 
 const int SECTION_COUNT = 6;
 
@@ -24,17 +19,17 @@ int onOrder[SECTION_COUNT] = {
   LED_SECTION_1,
   LED_SECTION_STREETLIGHTS,
   LED_SECTION_AMBIENTBUILDINGS,
-  LED_SECTION_2,
   LED_SECTION_TERRACESPWM,
+  LED_SECTION_2,
   LED_SECTION_3
 };
 
 int offOrder[SECTION_COUNT] = {
-  LED_SECTION_3,
-  LED_SECTION_2,
   LED_SECTION_TERRACESPWM,
-  LED_SECTION_1,
+  LED_SECTION_2,
   LED_SECTION_AMBIENTBUILDINGS,
+  LED_SECTION_3,
+  LED_SECTION_1,
   LED_SECTION_STREETLIGHTS
 };
 
@@ -43,60 +38,62 @@ void resetSekcji() {
     if (onOrder[i] != LED_SECTION_TERRACESPWM) {
       digitalWrite(onOrder[i], LOW);
     }
-    // PWM — logika w SekcjaPWM.h, tutaj tylko sygnał do wyłączenia
   }
   disablePWM();
-  activeSections = 0;
-  firstRunDark   = true;
-  firstRunLight  = true;
-  lastOnTime = 0;
-  lastOffTime =0;
+  currentStep = 0;
+  lastTransitionTime = 0;
 }
 
 void initializeLEDs() {
   bool dark = isDark();
   unsigned long now = millis();
 
-  // --- WŁĄCZANIE sekwencyjne ---
-  if (dark && activeSections < SECTION_COUNT) {
-    if (firstRunDark || (now - lastOnTime) > TURN_ON_INTERVAL) {
-      firstRunDark = false;
-      firstRunLight = true;
-      lastOnTime = now;
+  // --- WYKRYWANIE ZMIANY (BEZWZGLĘDNY RESET) ---
+  // Jeśli nagle zmieniły się warunki (np. było ciemno, a zrobiło się jasno)
+  if (dark != previousDarkState) {
+    previousDarkState = dark;
+    currentStep = 0;          // Bezwzględnie zaczynamy nową sekwencję od kroku 0!
+    lastTransitionTime = now; // Resetujemy zegar, aby pierwszy krok wykonał się od razu
+    
+    if (dark) Serial.println("--- Zmierzch: Rozpoczynam włączanie od zera ---");
+    else      Serial.println("--- Świt: Rozpoczynam wyłączanie od zera ---");
+  }
 
-      int pin = onOrder[activeSections];
+  // --- WŁĄCZANIE SEKWENCYJNE ---
+  if (dark && currentStep < SECTION_COUNT) {
+    // Pierwszy krok (currentStep == 0) leci od razu, kolejne po odliczeniu czasu
+    if (currentStep == 0 || (now - lastTransitionTime) > TURN_ON_INTERVAL) {
+      lastTransitionTime = now;
+
+      int pin = onOrder[currentStep];
       if (pin != LED_SECTION_TERRACESPWM) {
         digitalWrite(pin, HIGH);
-      } else
-      {
+      } else {
         enablePWM();
       }
-      // LED_SECTION_TERRACESPWM — SekcjaPWM.h samo to obsłuży gdy activeSections == 4
 
-      Serial.print("Wlaczono sekcje: ");
-      Serial.println(activeSections + 1);
-      activeSections++;
+      Serial.print("Wlaczono sekcje na kroku: ");
+      Serial.println(currentStep + 1);
+      currentStep++; // Przechodzimy do kolejnego pinu w tablicy onOrder
     }
   }
 
-  // --- WYŁĄCZANIE sekwencyjne ---
-  if (!dark && activeSections > 0) {
-    if (firstRunLight || (now - lastOffTime) > TURN_OFF_INTERVAL) {
-      firstRunLight = false;
-      firstRunDark = true;
-      lastOffTime = now;
+  // --- WYŁĄCZANIE SEKWENCYJNE ---
+  if (!dark && currentStep < SECTION_COUNT) {
+    // Pierwszy krok wygaszania od razu, kolejne po odliczeniu czasu
+    if (currentStep == 0 || (now - lastTransitionTime) > TURN_OFF_INTERVAL) {
+      lastTransitionTime = now;
 
-      activeSections--;
-      int pin = offOrder[SECTION_COUNT - 1 - activeSections];
+      int pin = offOrder[currentStep];
       if (pin != LED_SECTION_TERRACESPWM) {
-        digitalWrite(pin, LOW);
-      }else{
+        digitalWrite(pin, LOW); // Wymusza LOW, nawet jeśli pin już był wyłączony
+      } else {
         disablePWM();
       }
-      // LED_SECTION_TERRACESPWM — SekcjaPWM.h samo to obsłuży
 
-      Serial.print("Wylaczono sekcje: ");
-      Serial.println(activeSections + 1);
+      Serial.print("Wylaczono sekcje na kroku: ");
+      Serial.println(currentStep + 1);
+      currentStep++; // Przechodzimy do kolejnego pinu w tablicy offOrder
     }
   }
 }
