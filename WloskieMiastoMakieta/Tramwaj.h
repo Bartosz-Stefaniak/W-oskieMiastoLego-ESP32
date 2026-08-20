@@ -38,7 +38,7 @@ void initTramwaj() {
     Serial.println("DFPlayer Audio: Wysyłanie w ciemno aktywowane.");
   }
   
-  myDFPlayer.volume(20); // Ustawienie głośności (od 0 do 30)
+  myDFPlayer.volume(14); // Ustawienie głośności (od 0 do 30)
   randomSeed(esp_random()); // Ziarno dla losowości z niepodłączonego pinu analogowego
   // =============================================
 }
@@ -100,7 +100,7 @@ void updateTramwaj(bool active) {
       driveTime=8700;
     }
     else{
-      driveTime=7800;
+      driveTime=7970;
     }
       if (now - tramTimer <= driveTime) {
       if(directionForward){
