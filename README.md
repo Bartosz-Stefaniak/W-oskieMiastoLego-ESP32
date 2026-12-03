@@ -1,6 +1,6 @@
 # Włoskie Miasto LEGO – System Sterowania (ESP32 + Custom PCB)
 
-Projekt makiety architektonicznej wzorowanej na architekturze Florencji i nie tylko, z tramwajem jeżdżącym po głównej ulicy, 6-strefowym oświetleniem i efektami dźwiękowymi. Całość oparta na autorskiej płytce PCB zaprojektowanej w **Altium Designer**.
+Projekt makiety wzorowanej na architekturze Florencji i nie tylko, z tramwajem jeżdżącym po głównej ulicy, 6-strefowym oświetleniem i efektami dźwiękowymi. Całość oparta na autorskiej płytce PCB zaprojektowanej w **Altium Designer**.
 
 ## Główne komponenty (Hardware)
 * **Mikrokontroler:** ESP32
